@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from enum import Enum
 
 
@@ -33,4 +34,5 @@ def log(msg, level=LogLevel.INFO):
     if LOG_LEVEL == LogLevel.INFO and level == LogLevel.DEBUG:
         return
     color = LOG_COLORS.get(level, "")
-    print(f"{color}[LOG][{level.name}] {msg}{RESET_COLOR}")
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print(f"{color}{ts} [LOG][{level.name}] {msg}{RESET_COLOR}", flush=True)

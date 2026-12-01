@@ -10,7 +10,18 @@ fi
 MINUTES="$1"
 shift
 
+cd "$(dirname "$0")"
+
+# Use timeout (if available) so a hang can't stall the loop
+RUNNER=""
+if command -v timeout >/dev/null 2>&1; then
+  RUNNER="timeout 30m"
+fi
+
 while true; do
-  python3 main.py "$@"
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') running main.py $* ==="
+  $RUNNER python3 -u main.py "$@"
+  rc=$?
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') main.py exited with code $rc ==="
   sleep "$((MINUTES * 60))"
 done

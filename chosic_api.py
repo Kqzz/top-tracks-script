@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from http.cookies import SimpleCookie
 from typing import Dict, List, Optional
 
@@ -70,6 +71,7 @@ class ChosicClient:
             self.HANDSHAKE_URL,
             headers={**self.HEADERS, "accept": "*/*"},
             cookies=self.INIT_COOKIE,
+            timeout=20,
         )
         if resp.status_code != 200:
             self.log(f"Handshake failed: {resp.status_code} {resp.text}")
@@ -89,23 +91,40 @@ class ChosicClient:
         params = {"seed_tracks": ",".join(seed_tracks), "limit": limit}
         headers = self.HEADERS.copy()
         headers["accept"] = "application/json, text/javascript, */*; q=0.01"
-        try:
-            resp = requests.get(
-                self.RECOMMEND_URL, params=params, headers=headers, cookies=self.cookies
+
+        def fetch():
+            return requests.get(
+                self.RECOMMEND_URL,
+                params=params,
+                headers=headers,
+                cookies=self.cookies,
+                timeout=20,
             )
-            if resp.status_code == 401 or resp.status_code == 403:
-                self.log("Session expired or unauthorized, re-initializing...")
-                self.initialize(force=True)
-                resp = requests.get(
-                    self.RECOMMEND_URL,
-                    params=params,
-                    headers=headers,
-                    cookies=self.cookies,
-                )
-            resp.raise_for_status()
-            data = resp.json()
-            self.log(f"Fetched {len(data.get('tracks', []))} recommendations.")
-            return data.get("tracks", [])
-        except Exception as e:
-            self.log(f"Failed to fetch recommendations: {e}")
-            raise
+
+        attempts = 3
+        rehandshaked_for_missing = False
+        for attempt in range(1, attempts + 1):
+            try:
+                resp = fetch()
+                if resp.status_code in (401, 403):
+                    self.log("Session expired or unauthorized, re-initializing...")
+                    self.initialize(force=True)
+                    resp = fetch()
+                if resp.status_code >= 500:
+                    raise requests.RequestException(f"Server error {resp.status_code}")
+                resp.raise_for_status()
+                data = resp.json()
+                if "tracks" not in data and not rehandshaked_for_missing:
+                    self.log("Response has no 'tracks', re-initializing once...")
+                    rehandshaked_for_missing = True
+                    self.initialize(force=True)
+                    data = fetch().json()
+                tracks = data.get("tracks", [])
+                self.log(f"Fetched {len(tracks)} recommendations.")
+                return tracks
+            except (requests.RequestException, ValueError) as e:
+                # ValueError covers JSON decode errors
+                self.log(f"Failed to fetch recommendations (attempt {attempt}/{attempts}): {e}")
+                if attempt >= attempts:
+                    raise
+                time.sleep(2**attempt)

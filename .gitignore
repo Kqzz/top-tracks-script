@@ -2,3 +2,5 @@
 .env
 __pycache__/
 .chosic_session.json
+history.db
+.last_update
